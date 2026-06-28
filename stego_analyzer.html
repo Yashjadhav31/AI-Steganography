@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StegoGuard - Steganography & Threat Detection</title>
+    <!-- Chart.js for Histograms -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <!-- Exifr for Metadata extraction -->
+    <script src="https://cdn.jsdelivr.net/npm/exifr/dist/full.umd.js"></script>
+    <style>
+        :root {
+            --bg-color: #030a16;
+            --panel-bg: #0a1324;
+            --primary: #00ffcc;
+            --primary-glow: rgba(0, 255, 204, 0.2);
+            --danger: #ff3366;
+            --danger-glow: rgba(255, 51, 102, 0.2);
+            --warning: #ffcc00;
+            --warning-glow: rgba(255, 204, 0, 0.2);
+            --success: #00cc66;
+            --success-glow: rgba(0, 204, 102, 0.2);
+            --text-main: #f3f4f6;
+            --text-muted: #8b9bb4;
+            --border: #1e293b;
+            --font-mono: 'Consolas', 'Courier New', monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: var(--font-mono);
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            line-height: 1.6;
+            padding: 20px;
+            overflow-x: hidden;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg-color); }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--primary); }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 1px dashed var(--border);
+            position: relative;
+        }
+
+        header::after {
+            content: '';
+            position: absolute;
+            bottom: -1px;
+            left: 20%;
+            right: 20%;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, var(--primary), transparent);
+        }
+
+        header h1 {
+            color: var(--primary);
+            text-shadow: 0 0 15px var(--primary-glow);
+            font-size: 2.2rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-bottom: 10px;
+        }
+
+        header p {
+            color: var(--text-muted);
+            font-size: 1rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 20px;
+        }
+
+        @media (min-width: 768px) {
+            .grid { grid-template-columns: repeat(2, 1fr); }
+            .col-span-2 { grid-column: span 2; }
+        }
+
+        @media (min-width: 1024px) {
+            .grid-cols-3 { grid-template-columns: repeat(3, 1fr); }
+            .lg-col-span-2 { grid-column: span 2; }
+            .lg-col-span-3 { grid-column: span 3; }
+        }
+
+        .card {
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 20px;
+            position: relative;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.4);
+            transition: border-color 0.3s;
+        }
+
+        .card:hover {
+            border-color: rgba(0, 255, 204, 0.3);
+        }
+
+        .card-header {
+            color: var(--primary);
+            font-size: 1.1rem;
+            margin-bottom: 15px;
+            padding-bottom: 8px;
+            border-bottom: 1px dashed var(--border);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        /* Upload Area */
+        .upload-area {
+            border: 2px dashed var(--border);
+            border-radius: 8px;
+            padding: 60px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: rgba(0, 0, 0, 0.2);
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .upload-area:hover, .upload-area.dragover {
+            border-color: var(--primary);
+            background: var(--primary-glow);
+            box-shadow: 0 0 20px var(--primary-glow);
+        }
+
+        .upload-icon {
+            font-size: 3rem;
+            color: var(--primary);
+            margin-bottom: 15px;
+        }
+
+        #file-input { display: none; }
+
+        /* Images and Canvas */
+        .img-container {
+            width: 100%;
+            background: #000;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 250px;
+        }
+
+        img, canvas {
+            max-width: 100%;
+            max-height: 350px;
+            display: block;
+        }
+
+        /* Dashboard Elements */
+        .score-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px 0;
+        }
+
+        .threat-ring {
+            width: 180px;
+            height: 180px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 4rem;
+            font-weight: bold;
+            margin-bottom: 20px;
+            position: relative;
+            background: radial-gradient(circle, var(--panel-bg) 60%, transparent 61%);
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.8);
+            border: 8px solid var(--border);
+            transition: all 0.4s;
+        }
+
+        .threat-status {
+            font-size: 1.5rem;
+            font-weight: bold;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+        
+        .threat-desc {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-top: 10px;
+            text-align: center;
+            max-width: 80%;
+        }
+
+        .status-clean { color: var(--success); border-color: var(--success); box-shadow: 0 0 30px var(--success-glow); }
+        .status-suspicious { color: var(--warning); border-color: var(--warning); box-shadow: 0 0 30px var(--warning-glow); }
+        .status-danger { color: var(--danger); border-color: var(--danger); box-shadow: 0 0 30px var(--danger-glow); }
+
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-top: 20px;
+            width: 100%;
+        }
+
+        .metric-box {
+            background: rgba(0,0,0,0.3);
+            border: 1px solid var(--border);
+            padding: 15px;
+            border-radius: 6px;
+            text-align: center;
+        }
+
+        .metric-value {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: var(--text-main);
+            margin: 5px 0;
+        }
+
+        .metric-label {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+        }
+
+        .progress-wrap {
+            width: 100%;
+            height: 6px;
+            background: var(--border);
+            border-radius: 3px;
+            margin-top: 5px;
+            overflow: hidden;
+        }
+
+        .progress-bar {
+            height: 100%;
+            width: 0%;
+            background: var(--primary);
+            transition: width 1s ease-in-out;
+        }
+
+        /* Lists */
+        .data-list {
+            list-style: none;
+            max-height: 250px;
+            overflow-y: auto;
+            font-size: 0.85rem;
+        }
+
+        .data-list li {
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .data-key { color: var(--primary); font-weight: bold; }
+        .data-val { color: var(--text-muted); text-align: right; max-width: 60%; word-break: break-all; }
+
+        .test-list li {
+            flex-direction: column;
+            justify-content: flex-start;
+        }
+        .test-header {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            margin-bottom: 5px;
+        }
+        .test-desc {
+            color: var(--text-muted);
+            font-size: 0.8rem;
+        }
+        .flagged { color: var(--danger); }
+        .passed { color: var(--success); }
+
+        /* Chart */
+        .chart-wrapper {
+            position: relative;
+            height: 250px;
+            width: 100%;
+        }
+
+        /* Scanner Animation Overlay */
+        #scanner-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(3, 10, 22, 0.95);
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            display: none;
+        }
+
+        .scan-box {
+            width: 300px;
+            height: 300px;
+            border: 2px solid var(--primary);
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 0 30px var(--primary-glow);
+            background-size: cover;
+            background-position: center;
+        }
+
+        .scan-box::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: linear-gradient(rgba(0, 255, 204, 0.1) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(0, 255, 204, 0.1) 1px, transparent 1px);
+            background-size: 20px 20px;
+            z-index: 1;
+        }
+
+        .scan-line {
+            width: 100%;
+            height: 4px;
+            background: var(--primary);
+            box-shadow: 0 0 20px 5px var(--primary);
+            position: absolute;
+            top: 0;
+            animation: scanAnim 1.5s linear infinite;
+            z-index: 2;
+        }
+
+        @keyframes scanAnim {
+            0% { top: -10px; opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { top: 100%; opacity: 0; }
+        }
+
+        .scan-text {
+            color: var(--primary);
+            font-size: 1.5rem;
+            margin-top: 30px;
+            letter-spacing: 4px;
+            animation: pulse 1s infinite;
+        }
+        
+        .scan-logs {
+            margin-top: 20px;
+            width: 400px;
+            height: 100px;
+            font-size: 0.8rem;
+            color: var(--primary);
+            overflow: hidden;
+            text-align: left;
+        }
+        .scan-logs p { margin-bottom: 5px; opacity: 0.7; }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        /* Results / hidden by default */
+        #dashboard { display: none; animation: fadeIn 0.6s ease-in; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Buttons */
+        .btn {
+            background: rgba(0, 255, 204, 0.1);
+            color: var(--primary);
+            border: 1px solid var(--primary);
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-family: inherit;
+            text-transform: uppercase;
+            font-weight: bold;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            text-decoration: none;
+        }
+
+        .btn:hover {
+            background: var(--primary);
+            color: var(--bg-color);
+            box-shadow: 0 0 15px var(--primary-glow);
+        }
+
+        .btn-outline {
+            background: transparent;
+        }
+        
+        .btn-danger {
+            color: var(--danger);
+            border-color: var(--danger);
+            background: rgba(255, 51, 102, 0.1);
+        }
+        .btn-danger:hover {
+            background: var(--danger);
+            color: #fff;
+            box-shadow: 0 0 15px var(--danger-glow);
+        }
+
+        /* Report Section */
+        .report-section {
+            background: rgba(0,0,0,0.3);
+            border: 1px solid var(--border);
+            padding: 20px;
+            border-radius: 6px;
+            margin-top: 20px;
+        }
+
+        .report-actions {
+            margin-top: 15px;
+            display: flex;
+            gap: 15px;
+        }
+        
+        #hidden-canvas { display: none; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <header>
+            <h1>StegoGuard Analyzer</h1>
+            <p>Advanced Client-Side Steganography & Threat Detection</p>
+        </header>
+
+        <!-- Initial Upload View -->
+        <div id="upload-view" class="grid" style="grid-template-columns: 2fr 1fr;">
+            <div class="card" style="min-height: 400px; display: flex; flex-direction: column;">
+                <div class="card-header">Target Image Import</div>
+                <div class="upload-area" id="drop-zone" style="flex: 1; margin-bottom: 15px; min-height: 250px;">
+                    <div class="upload-icon">⇪</div>
+                    <h2 style="color: var(--text-main); margin-bottom: 10px;">Drag & Drop Image File</h2>
+                    <p style="color: var(--text-muted); margin-bottom: 20px;">Supports JPG, PNG, BMP, WebP</p>
+                    <button class="btn" onclick="document.getElementById('file-input').click()">Browse Files</button>
+                    <input type="file" id="file-input" accept="image/jpeg, image/png, image/bmp, image/webp">
+                </div>
+                <div style="text-align: center; padding-top: 15px; border-top: 1px dashed var(--border);">
+                    <p style="color: var(--text-muted); margin-bottom: 10px;">Or scan an external target image:</p>
+                    <button class="btn btn-danger" onclick="scanExternalUrl()" style="width: 100%;">Analyze Hacker Threat (URL)</button>
+                </div>
+            </div>
+
+            <!-- Scan History panel -->
+            <div class="card" style="min-height: 400px;">
+                <div class="card-header">Scan History</div>
+                <ul class="data-list" id="history-list">
+                    <!-- Added via JS -->
+                </ul>
+                <div id="empty-history" style="text-align: center; color: var(--text-muted); padding: 50px 0; font-style: italic;">
+                    No past scans found.
+                </div>
+            </div>
+        </div>
+
+        <!-- Analyzer Dashboard -->
+        <div id="dashboard">
+            <div class="grid grid-cols-3">
+                <!-- Threat Score -->
+                <div class="card">
+                    <div class="card-header">Threat Analysis <button class="btn btn-outline" style="padding: 3px 8px; font-size: 0.7rem;" onclick="resetApp()">New Scan</button></div>
+                    <div class="score-container">
+                        <div class="threat-ring" id="threat-ring">0</div>
+                        <div class="threat-status" id="threat-status">CLEAN</div>
+                        <div class="threat-desc" id="threat-desc">No significant steganographic patterns detected.</div>
+                    </div>
+                    
+                    <div class="metrics-grid">
+                        <div class="metric-box">
+                            <div class="metric-label">Entropy Score</div>
+                            <div class="metric-value" id="entropy-val">0.00</div>
+                            <div class="progress-wrap"><div class="progress-bar" id="entropy-bar"></div></div>
+                        </div>
+                        <div class="metric-box">
+                            <div class="metric-label">Chi-Square Dev</div>
+                            <div class="metric-value" id="chi-val">0.0</div>
+                            <div class="progress-wrap"><div class="progress-bar" id="chi-bar" style="background:var(--warning)"></div></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Visualizations -->
+                <div class="card lg-col-span-2">
+                    <div class="card-header">Visual Inspection</div>
+                    <div class="grid" style="grid-template-columns: 1fr 1fr;">
+                        <div>
+                            <p class="metric-label" style="margin-bottom: 8px;">Original Image</p>
+                            <div class="img-container">
+                                <img id="preview-img" src="" alt="Original">
+                            </div>
+                        </div>
+                        <div>
+                            <p class="metric-label" style="margin-bottom: 8px;">LSB Plane Extraction</p>
+                            <div class="img-container">
+                                <canvas id="lsb-canvas"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Histograms -->
+                <div class="card lg-col-span-2">
+                    <div class="card-header">RGB Histogram Analysis</div>
+                    <div class="chart-wrapper">
+                        <canvas id="histogram-chart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Detailed Test Results -->
+                <div class="card">
+                    <div class="card-header">Test Results</div>
+                    <ul class="data-list test-list" id="test-list">
+                        <!-- Populated by JS -->
+                    </ul>
+                </div>
+
+                <!-- Metadata -->
+                <div class="card lg-col-span-3">
+                    <div class="card-header">Metadata & EXIF Inspection</div>
+                    <ul class="data-list" id="metadata-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px;">
+                        <!-- Populated by JS -->
+                    </ul>
+                    <p id="no-metadata" style="color: var(--text-muted); font-style: italic; display: none;">No extracting metadata found or image format unsupported.</p>
+                </div>
+                
+                <!-- Final Report -->
+                <div class="card lg-col-span-3">
+                    <div class="card-header">Forensic Summary & Recommendations</div>
+                    <div class="report-section">
+                        <div id="report-text" style="font-family: var(--font-mono); color: var(--text-main); white-space: pre-wrap; font-size: 0.95rem;"></div>
+                        <div class="report-actions">
+                            <button class="btn" id="btn-copy">📋 Copy Report</button>
+                            <button class="btn btn-outline" id="btn-download">💾 Download TXT</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scanner Overlay -->
+    <div id="scanner-overlay">
+        <div class="scan-box" id="scan-box-bg">
+            <div class="scan-line"></div>
+        </div>
+        <div class="scan-text">ANALYZING PIXELS...</div>
+        <div class="scan-logs" id="scan-logs">
+            <p>> Extracting raw image data...</p>
+        </div>
+    </div>
+
+    <canvas id="hidden-canvas"></canvas>
+
+    <script>
+        // DOM Elements
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const uploadView = document.getElementById('upload-view');
+        const dashboard = document.getElementById('dashboard');
+        const scannerOverlay = document.getElementById('scanner-overlay');
+        const previewImg = document.getElementById('preview-img');
+        const lsbCanvas = document.getElementById('lsb-canvas');
+        const hiddenCanvas = document.getElementById('hidden-canvas');
+        const scanBoxBg = document.getElementById('scan-box-bg');
+        const scanLogs = document.getElementById('scan-logs');
+        
+        let chartInstance = null;
+
+        // Event Listeners for Drag and Drop
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, preventDefaults, false);
+        });
+
+        function preventDefaults(e) { e.preventDefault(); e.stopPropagation(); }
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => dropZone.classList.add('dragover'), false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => dropZone.classList.remove('dragover'), false);
+        });
+
+        dropZone.addEventListener('drop', handleDrop, false);
+        fileInput.addEventListener('change', handleFileSelect, false);
+
+        function handleDrop(e) {
+            let dt = e.dataTransfer;
+            let files = dt.files;
+            if(files.length > 0) processFile(files[0]);
+        }
+
+        function handleFileSelect(e) {
+            if(e.target.files.length > 0) processFile(e.target.files[0]);
+        }
+
+        function resetApp() {
+            dashboard.style.display = 'none';
+            uploadView.style.display = 'grid';
+            fileInput.value = '';
+            loadHistory();
+        }
+
+        function addLog(msg) {
+            const p = document.createElement('p');
+            p.textContent = `> ${msg}`;
+            scanLogs.appendChild(p);
+            if(scanLogs.children.length > 5) scanLogs.removeChild(scanLogs.firstChild);
+        }
+
+        function scanExternalUrl() {
+            let url = prompt("Enter the URL of the external image to scan for hacker threats:");
+            if (!url) return;
+            
+            uploadView.style.display = 'none';
+            scannerOverlay.style.display = 'flex';
+            scanLogs.innerHTML = '';
+            addLog(`Fetching external target: ${url}...`);
+            
+            fetch(url)
+                .then(res => {
+                    if (!res.ok) throw new Error("Network response was not ok");
+                    return res.blob();
+                })
+                .then(blob => {
+                    const filename = url.split('/').pop().split('?')[0] || 'external_image.png';
+                    const file = new File([blob], filename, { type: blob.type || 'image/png' });
+                    scannerOverlay.style.display = 'none';
+                    uploadView.style.display = 'grid'; 
+                    processFile(file);
+                })
+                .catch(err => {
+                    alert("Failed to fetch image. The server might be blocking Cross-Origin requests (CORS). Try saving the image to your computer and uploading manually.");
+                    resetApp();
+                });
+        }
+
+        function saveToHistory(filename, score, statusHtml) {
+            let history = JSON.parse(localStorage.getItem('stegoHistory')) || [];
+            history.unshift({
+                date: new Date().toLocaleString(),
+                filename: filename,
+                score: score,
+                statusHtml: statusHtml
+            });
+            if(history.length > 20) history.pop();
+            localStorage.setItem('stegoHistory', JSON.stringify(history));
+            loadHistory();
+        }
+
+        function loadHistory() {
+            let history = JSON.parse(localStorage.getItem('stegoHistory')) || [];
+            const list = document.getElementById('history-list');
+            const empty = document.getElementById('empty-history');
+            
+            if (!list || !empty) return;
+            
+            list.innerHTML = '';
+            if (history.length === 0) {
+                empty.style.display = 'block';
+                return;
+            }
+            empty.style.display = 'none';
+            
+            history.forEach(item => {
+                const li = document.createElement('li');
+                li.style.flexDirection = 'column';
+                li.style.alignItems = 'flex-start';
+                li.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; width:100%; margin-bottom: 5px;">
+                        <span style="color:var(--primary); font-weight:bold; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:60%;" title="${item.filename}">${item.filename}</span>
+                        <span>${item.statusHtml}</span>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; width:100%; font-size:0.75rem; color:var(--text-muted);">
+                        <span>Score: ${item.score}/100</span>
+                        <span>${item.date}</span>
+                    </div>
+                `;
+                list.appendChild(li);
+            });
+        }
+        
+        window.addEventListener('load', loadHistory);
+
+        async function processFile(file) {
+            if (!file.type.match('image.*')) {
+                alert("Please upload an image file (JPG, PNG, BMP, WebP).");
+                return;
+            }
+
+            // Show scanner
+            uploadView.style.display = 'none';
+            scannerOverlay.style.display = 'flex';
+            scanLogs.innerHTML = '';
+            addLog(`Loaded ${file.name} (${(file.size/1024).toFixed(2)} KB)`);
+
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                const img = new Image();
+                img.onload = async () => {
+                    previewImg.src = e.target.result;
+                    scanBoxBg.style.backgroundImage = `url(${e.target.result})`;
+                    
+                    // Start analysis pipeline
+                    await runAnalysisPipeline(img, file);
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        async function runAnalysisPipeline(img, file) {
+            return new Promise(async (resolve) => {
+                addLog("Drawing to hidden canvas for pixel extraction...");
+                
+                // Set canvas size (limit to 1024 max for performance)
+                let scale = 1;
+                const maxSize = 1024;
+                if(img.width > maxSize || img.height > maxSize) {
+                    scale = Math.min(maxSize/img.width, maxSize/img.height);
+                }
+                
+                const w = Math.floor(img.width * scale);
+                const h = Math.floor(img.height * scale);
+                
+                hiddenCanvas.width = w;
+                hiddenCanvas.height = h;
+                const ctx = hiddenCanvas.getContext('2d', { willReadFrequently: true });
+                ctx.drawImage(img, 0, 0, w, h);
+                const imageData = ctx.getImageData(0, 0, w, h);
+                const data = imageData.data;
+
+                // 1. Histogram & Chi-Square Analysis
+                addLog("Running Chi-Square statistical tests...");
+                await sleep(400); // Simulate processing time for UX
+                const histData = calculateHistograms(data);
+                const chi2Result = calculateChiSquare(histData);
+
+                // 2. Entropy Analysis
+                addLog("Calculating Shannon entropy...");
+                await sleep(400);
+                const entropyResult = calculateEntropy(data);
+                
+                // 3. LSB Plane Extraction
+                addLog("Extracting LSB planes...");
+                await sleep(400);
+                extractLSBPlane(imageData, w, h);
+                const lsbResult = analyzeLSB(data);
+
+                // 4. Metadata Parsing
+                addLog("Inspecting EXIF/Metadata...");
+                const metaResult = await inspectMetadata(file);
+
+                // 5. Appended Data (EOF) Check
+                addLog("Scanning for appended payload data...");
+                await sleep(300);
+                const eofResult = await analyzeEOF(file);
+
+                await sleep(500); // final delay
+                scannerOverlay.style.display = 'none';
+                
+                // Render Dashboard
+                renderDashboard(file.name, histData, chi2Result, entropyResult, lsbResult, metaResult, eofResult);
+                resolve();
+            });
+        }
+
+        function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+
+        // --- Core Analysis Functions ---
+
+        async function analyzeEOF(file) {
+            return new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const buffer = e.target.result;
+                    const view = new Uint8Array(buffer);
+                    let eofIndex = -1;
+                    
+                    if (file.type === 'image/jpeg') {
+                        for (let i = view.length - 2; i >= 0; i--) {
+                            if (view[i] === 0xFF && view[i+1] === 0xD9) {
+                                eofIndex = i + 2;
+                                break;
+                            }
+                        }
+                    } else if (file.type === 'image/png') {
+                        for (let i = view.length - 8; i >= 0; i--) {
+                            if (view[i] === 0x49 && view[i+1] === 0x45 && view[i+2] === 0x4E && view[i+3] === 0x44) {
+                                eofIndex = i + 8;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (eofIndex !== -1 && eofIndex < view.length) {
+                        const appendedBytes = view.length - eofIndex;
+                        let textExtract = "";
+                        let threat = appendedBytes > 10 ? 100 : 0; 
+                        
+                        for(let i = eofIndex; i < Math.min(view.length, eofIndex + 80); i++) {
+                            if(view[i] >= 32 && view[i] <= 126) textExtract += String.fromCharCode(view[i]);
+                            else textExtract += ".";
+                        }
+                        
+                        resolve({ appended: true, bytes: appendedBytes, preview: textExtract, threat: threat });
+                    } else {
+                        resolve({ appended: false, bytes: 0, preview: "", threat: 0 });
+                    }
+                };
+                reader.readAsArrayBuffer(file);
+            });
+        }
+
+        function calculateHistograms(data) {
+            let r = new Array(256).fill(0), g = new Array(256).fill(0), b = new Array(256).fill(0);
+            for (let i = 0; i < data.length; i += 4) {
+                r[data[i]]++;
+                g[data[i+1]]++;
+                b[data[i+2]]++;
+            }
+            return { r, g, b };
+        }
+
+        function calculateChiSquare(hist) {
+            // Apply Pairs of Values (PoV) test usually applied for LSB stego
+            // We'll calculate average deviation from expected pairs
+            let chiScore = 0;
+            let pairs = 0;
+            
+            // Analyze the Red channel for Chi-Square as an example
+            for (let i = 0; i < 256; i += 2) {
+                let count1 = hist.r[i];
+                let count2 = hist.r[i+1];
+                let expected = (count1 + count2) / 2;
+                if (expected > 10) { // filter out low frequency noise
+                    chiScore += Math.pow(count1 - expected, 2) / expected;
+                    chiScore += Math.pow(count2 - expected, 2) / expected;
+                    pairs++;
+                }
+            }
+            
+            let avgChi = pairs > 0 ? (chiScore / pairs) : 10;
+            
+            // Interpretation: A very low avgChi (< 0.5) implies frequencies are unnaturally equalized (Stego signature).
+            // Natural images usually have avgChi > 2.0
+            let threat = 0;
+            if (avgChi < 0.3) threat = 100;
+            else if (avgChi < 0.8) threat = 85;
+            else if (avgChi < 1.5) threat = 40;
+            
+            return { raw: chiScore, avg: avgChi, threat: threat };
+        }
+
+        function calculateEntropy(data) {
+            let counts = new Array(256).fill(0);
+            let totalPixels = 0;
+            for (let i = 0; i < data.length; i += 4) {
+                // Luminance approximate
+                let val = Math.round(0.299 * data[i] + 0.587 * data[i+1] + 0.114 * data[i+2]);
+                counts[val]++;
+                totalPixels++;
+            }
+            
+            let entropy = 0;
+            for (let i = 0; i < 256; i++) {
+                if (counts[i] > 0) {
+                    let p = counts[i] / totalPixels;
+                    entropy -= p * Math.log2(p);
+                }
+            }
+            
+            // Max entropy is 8.0. Normal images: 7.0 - 7.6. Encrypted/Compressed payloads push it towards ~7.99
+            let threat = 0;
+            if(entropy > 7.95) threat = 100;
+            else if(entropy > 7.9) threat = 75;
+            else if(entropy > 7.8) threat = 40;
+            
+            return { value: entropy, threat: threat };
+        }
+
+        function analyzeLSB(data) {
+            // Check randomness of LSBs across all pixels (R, G, B)
+            let zeros = 0, ones = 0;
+            for (let i = 0; i < data.length; i++) {
+                if ((i + 1) % 4 === 0) continue; // skip alpha
+                if ((data[i] & 1) === 0) zeros++;
+                else ones++;
+            }
+            let total = zeros + ones;
+            let ratio = Math.min(zeros,ones)/Math.max(zeros,ones);
+            
+            // If perfectly 1.0, highly suspicious for encrypted payload
+            let threat = 0;
+            if(ratio > 0.9995) threat = 80;
+            else if(ratio > 0.99) threat = 40;
+            
+            return { ratio: ratio, threat: threat };
+        }
+
+        function extractLSBPlane(imageData, w, h) {
+            lsbCanvas.width = w;
+            lsbCanvas.height = h;
+            const ctx = lsbCanvas.getContext('2d');
+            const lsbData = ctx.createImageData(w, h);
+            
+            for (let i = 0; i < imageData.data.length; i += 4) {
+                // Enhance LSBs: if LSB is 1 -> 255, else 0
+                lsbData.data[i]     = (imageData.data[i] & 1) ? 255 : 0;   // R
+                lsbData.data[i+1]   = (imageData.data[i+1] & 1) ? 255 : 0; // G
+                lsbData.data[i+2]   = (imageData.data[i+2] & 1) ? 255 : 0; // B
+                lsbData.data[i+3]   = 255; // Alpha
+            }
+            
+            ctx.putImageData(lsbData, 0, 0);
+        }
+
+        async function inspectMetadata(file) {
+            try {
+                let output = await exifr.parse(file, { xmp: true, icc: true, iptc: true });
+                if (!output) return { raw: null, threat: 0, count: 0 };
+                
+                let threat = 0;
+                let suspiciousKeys = [];
+                let count = Object.keys(output).length;
+                
+                // Heuristic check for hidden data in metadata (huge string values)
+                for(let key in output) {
+                    if(typeof output[key] === 'string' && output[key].length > 500) {
+                        threat += 50;
+                        suspiciousKeys.push(key);
+                    }
+                }
+                
+                return { raw: output, threat: Math.min(100, threat), count: count, suspicious: suspiciousKeys };
+            } catch(e) {
+                return { raw: null, threat: 0, count: 0 };
+            }
+        }
+
+        // --- UI Rendering ---
+
+        function renderDashboard(filename, histData, chi2, entropy, lsb, meta, eof) {
+            dashboard.style.display = 'block';
+            
+            // Calculate final threat score
+            let finalScore = Math.floor((chi2.threat * 0.3) + (entropy.threat * 0.25) + (lsb.threat * 0.1) + (meta.threat * 0.1) + (eof.threat * 0.25));
+            if (eof.threat === 100) finalScore = Math.max(finalScore, 85);
+            
+            // Update UI
+            const ring = document.getElementById('threat-ring');
+            const status = document.getElementById('threat-status');
+            const desc = document.getElementById('threat-desc');
+            
+            ring.className = 'threat-ring'; // reset
+            status.className = 'threat-status';
+            
+            // Animate number
+            let currentNum = 0;
+            let interval = setInterval(() => {
+                currentNum += 2;
+                if(currentNum >= finalScore) {
+                    currentNum = finalScore;
+                    clearInterval(interval);
+                }
+                ring.textContent = currentNum;
+            }, 20);
+
+            let statusHtml = '';
+            if (finalScore <= 30) {
+                ring.classList.add('status-clean');
+                status.classList.add('status-clean');
+                status.textContent = 'CLEAN';
+                statusHtml = '<span style="color:var(--success)">CLEAN</span>';
+                desc.textContent = 'Analysis indicates normal image properties. Steganography is unlikely.';
+            } else if (finalScore <= 65) {
+                ring.classList.add('status-suspicious');
+                status.classList.add('status-suspicious');
+                status.textContent = 'SUSPICIOUS';
+                statusHtml = '<span style="color:var(--warning)">SUSPICIOUS</span>';
+                desc.textContent = 'Anomalies detected in bit distribution or entropy. May contain hidden data.';
+            } else {
+                ring.classList.add('status-danger');
+                status.classList.add('status-danger');
+                status.textContent = 'LIKELY STEGO / THREAT';
+                statusHtml = '<span style="color:var(--danger)">THREAT</span>';
+                desc.textContent = 'Strong cryptographic or LSB equalization signatures detected indicating a hidden payload!';
+            }
+
+            // Metrics
+            document.getElementById('entropy-val').textContent = entropy.value.toFixed(4);
+            document.getElementById('entropy-bar').style.width = `${(entropy.value / 8) * 100}%`;
+            document.getElementById('entropy-bar').style.background = entropy.threat > 50 ? 'var(--danger)' : (entropy.threat > 20 ? 'var(--warning)' : 'var(--primary)');
+
+            document.getElementById('chi-val').textContent = chi2.avg.toFixed(2);
+            // Smaller chi means higher threat, invert bar
+            let chiWidth = Math.min(100, (1 / (chi2.avg + 0.1)) * 30);
+            document.getElementById('chi-bar').style.width = `${chiWidth}%`;
+            document.getElementById('chi-bar').style.background = chi2.threat > 50 ? 'var(--danger)' : (chi2.threat > 20 ? 'var(--warning)' : 'var(--primary)');
+
+            // Render Test Details
+            const testList = document.getElementById('test-list');
+            testList.innerHTML = `
+                <li>
+                    <div class="test-header">
+                        <span class="data-key">LSB Chi-Square PoV Test</span>
+                        <span class="${chi2.threat > 50 ? 'flagged' : 'passed'}">${chi2.threat > 50 ? 'FLAGGED' : 'PASSED'}</span>
+                    </div>
+                    <div class="test-desc">Checks for unnatural equalization of byte pairs. Score: ${chi2.avg.toFixed(3)}</div>
+                </li>
+                <li>
+                    <div class="test-header">
+                        <span class="data-key">Shannon Information Entropy</span>
+                        <span class="${entropy.threat > 50 ? 'flagged' : 'passed'}">${entropy.threat > 50 ? 'FLAGGED' : 'PASSED'}</span>
+                    </div>
+                    <div class="test-desc">Measures randomness. Natural < 7.8, Encrypted > 7.9. Score: ${entropy.value.toFixed(3)}</div>
+                </li>
+                <li>
+                    <div class="test-header">
+                        <span class="data-key">LSB Zeros/Ones Distribution</span>
+                        <span class="${lsb.threat > 50 ? 'flagged' : 'passed'}">${lsb.threat > 50 ? 'FLAGGED' : 'PASSED'}</span>
+                    </div>
+                    <div class="test-desc">Ratio of bits. 1.0 implies perfectly uniform encryption mask. Ratio: ${(lsb.ratio*100).toFixed(2)}%</div>
+                </li>
+                <li>
+                    <div class="test-header">
+                        <span class="data-key">Metadata Payload Inspection</span>
+                        <span class="${meta.threat > 0 ? 'flagged' : 'passed'}">${meta.threat > 0 ? 'FLAGGED' : 'PASSED'}</span>
+                    </div>
+                    <div class="test-desc">Checks for huge embedded strings inside EXIF tags. Found anomalies: ${meta.suspicious ? meta.suspicious.length : 0}</div>
+                </li>
+                <li>
+                    <div class="test-header">
+                        <span class="data-key">Appended Data (EOF Analysis)</span>
+                        <span class="${eof.threat > 0 ? 'flagged' : 'passed'}">${eof.threat > 0 ? 'FLAGGED' : 'PASSED'}</span>
+                    </div>
+                    <div class="test-desc">Checks for data hidden past the End-Of-File marker. ${eof.appended ? `Found ${eof.bytes} appended bytes.` : 'Clean.'}</div>
+                </li>
+            `;
+
+            // Render Metadata Details
+            const metaList = document.getElementById('metadata-list');
+            metaList.innerHTML = '';
+            const noMeta = document.getElementById('no-metadata');
+            if (meta.raw && meta.count > 0) {
+                noMeta.style.display = 'none';
+                let i = 0;
+                for (let key in meta.raw) {
+                    if (i++ > 20) break; // Limit to 20 for UI
+                    let val = meta.raw[key];
+                    if (typeof val === 'object') val = JSON.stringify(val);
+                    if (String(val).length > 60) val = String(val).substring(0, 60) + '...';
+                    
+                    const li = document.createElement('li');
+                    li.innerHTML = `<span class="metadata-key">${key}</span> <span class="metadata-val">${val}</span>`;
+                    metaList.appendChild(li);
+                }
+            } else {
+                noMeta.style.display = 'block';
+            }
+
+            // Render Chart
+            renderChart(histData);
+
+            // Generate Report
+            generateReport(filename, finalScore, chi2, entropy, lsb, meta, eof);
+            
+            // Save to Scan History
+            saveToHistory(filename, finalScore, statusHtml);
+        }
+
+        function renderChart(histData) {
+            const ctx = document.getElementById('histogram-chart').getContext('2d');
+            if(chartInstance) chartInstance.destroy();
+            
+            const labels = Array.from({length: 256}, (_, i) => i);
+            
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        { label: 'Red', data: histData.r, borderColor: 'rgba(255, 99, 132, 1)', backgroundColor: 'rgba(255, 99, 132, 0.1)', borderWidth: 1, fill: true, pointRadius: 0 },
+                        { label: 'Green', data: histData.g, borderColor: 'rgba(75, 192, 192, 1)', backgroundColor: 'rgba(75, 192, 192, 0.1)', borderWidth: 1, fill: true, pointRadius: 0 },
+                        { label: 'Blue', data: histData.b, borderColor: 'rgba(54, 162, 235, 1)', backgroundColor: 'rgba(54, 162, 235, 0.1)', borderWidth: 1, fill: true, pointRadius: 0 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { display: false },
+                        y: { display: true, grid: { color: 'rgba(255,255,255,0.05)' } }
+                    },
+                    plugins: {
+                        legend: { labels: { color: '#f3f4f6' } }
+                    },
+                    interaction: { intersect: false, mode: 'index' }
+                }
+            });
+        }
+
+        function generateReport(filename, score, chi2, entropy, lsb, meta, eof) {
+            const reportText = document.getElementById('report-text');
+            
+            let status = "CLEAN";
+            let recs = "File appears normal. No action required.";
+            if(score > 65) {
+                status = "LIKELY STEGO / THREAT DETECTED";
+                recs = "CRITICAL: Do not open attachments or extract data from this image source.\nFlag file for deep forensic review.\nIsolate file from secure environments.";
+            } else if(score > 30) {
+                status = "SUSPICIOUS";
+                recs = "WARNING: Anomalous patterns found. Proceed with caution.\nVerify sender authenticity.";
+            }
+            
+            const time = new Date().toLocaleString();
+            
+            const content = 
+`======================================================
+     STEGOGUARD FORENSIC ANALYSIS REPORT
+======================================================
+Date/Time:       ${time}
+File Name:       ${filename}
+Overall Threat:  ${score}/100 [ ${status} ]
+------------------------------------------------------
+[1] Shannon Entropy Analysis
+    Score:      ${entropy.value.toFixed(4)} / 8.0
+    Status:     ${entropy.threat > 50 ? 'ANOMALOUS (High Randomness)' : 'NORMAL'}
+[2] Chi-Square (Pairs of Values)
+    Deviation:  ${chi2.avg.toFixed(3)}
+    Status:     ${chi2.threat > 50 ? 'ANOMALOUS (Equalized Pairs)' : 'NORMAL'}
+[3] LSB Bit Distribution
+    Uniformity: ${(lsb.ratio*100).toFixed(2)}%
+    Status:     ${lsb.threat > 50 ? 'ANOMALOUS (Perfect balance)' : 'NORMAL'}
+[4] Metadata / EXIF Extraneous Data
+    Tags Found: ${meta.count}
+    Status:     ${meta.threat > 0 ? 'SUSPICIOUS STRINGS DETECTED' : 'CLEAN'}
+[5] End-Of-File (EOF) Data Check
+    Appended:   ${eof.bytes} bytes
+    Status:     ${eof.threat > 0 ? 'CRITICAL (Data Appended)' : 'CLEAN'}
+    Preview:    ${eof.preview.length > 0 ? eof.preview : 'N/A'}
+------------------------------------------------------
+RECOMMENDED ACTION:
+${recs}
+======================================================`;
+            
+            reportText.textContent = content;
+            
+            document.getElementById('btn-copy').onclick = () => {
+                navigator.clipboard.writeText(content);
+                alert('Report copied to clipboard');
+            };
+            
+            document.getElementById('btn-download').onclick = () => {
+                const blob = new Blob([content], {type: 'text/plain'});
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `StegoReport_${filename}.txt`;
+                a.click();
+            };
+        }
+
+    </script>
+</body>
+</html>
